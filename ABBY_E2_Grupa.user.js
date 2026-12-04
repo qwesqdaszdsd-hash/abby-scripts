@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ABBY E2 Grupa
 // @namespace    abby.e2.group
-// @version      0.5.1
+// @version      0.5.2
 // @description  E2 hunter for a 10-character grupa: the dowódca attacks, everyone else waits in the zone. Anti-AFK, captcha pause, death return, relay roster, auto invite/accept.
 // @match        https://*.margonem.pl/*
 // @match        http://*.margonem.pl/*
@@ -19,7 +19,7 @@
   'use strict';
   const PAGE = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
   const API_NAME = 'ABBY_E2_GROUP_V010';
-  const VERSION = '0.5.1';
+  const VERSION = '0.5.2';
   if (PAGE[API_NAME]) return;
   PAGE[API_NAME] = { version: VERSION, booting: true };
 
@@ -1310,8 +1310,16 @@
   }
   // One click on the dowódca: start here and invite the whole group (the others start when they join).
   function startAll() {
-    if (partyInfo().inParty && !partyInfo().amLeader) return note('Only the dowódca can start everyone');
-    start(); inviteAll(); log('START_ALL', {});
+    const p = partyInfo();
+    if (p.inParty && !p.amLeader) return note('Only the dowódca can start everyone');
+    start();
+    // The others start when they JOIN the dowódca's group. If they are already in it, remove them and invite again.
+    const others = p.inParty ? p.members.filter(m => !m.isHero) : [];
+    others.forEach((m, i) => setTimeout(() => { try { PAGE._g('party&a=rm&id=' + encodeURIComponent(m.id)); } catch {} }, 600 * (i + 1)));
+    reinv.at = now(); // the re-invite timer must not race the planned invite
+    setTimeout(() => inviteAll(), 600 * others.length + 2500);
+    log('START_ALL', { regroup: others.length });
+    note(others.length ? 'Removing ' + others.length + ' from the group and inviting them again, so they all start' : 'Inviting everyone');
   }
   function stop() {
     const c = charCfg(); c.running = false; saveChar();
